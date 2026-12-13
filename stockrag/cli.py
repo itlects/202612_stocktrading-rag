@@ -107,7 +107,7 @@ def cmd_daily(a, eng: Engine):
         rec = daily_record(eng, t, sig)
         rec["source"] = f"stockrag daily ({a.labeler}{', 실시간 시세' if a.fetch else ', 샘플 데이터'})"
         send(rec["alert_text"], a.to_file)
-        print(f"   이상 여부: {rec['anomaly']} | 거래량 배수 {rec['vol_ratio']:.2f} | 권고: {rec['recommendation']}")
+        print(f"   이상 여부: {rec['anomaly']} | 거래량 {rec['volume']:,}주, 배수 {rec['vol_ratio']:.2f} | 권고: {rec['recommendation']}")
         if a.to_notion:
             from .notion import push
             print(f"   노션 기록 → {push(rec)}")
