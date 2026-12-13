@@ -25,7 +25,7 @@ def cmd_search(a, eng: Engine):
     for r, h in enumerate(hits.itertuples(), 1):
         print(f"\n[{r}] {h.chunk_id} | {h.date.date()} | {h.press} | score {h.score:.2f}")
         print(f"    {h.title}")
-        print(f"    {h.text.split(chr(10))[-1][:160]} ...")
+        print(f"    {h.text.split(chr(10))[-1][:80]} ...")
 
 
 def cmd_signals(a, eng: Engine):

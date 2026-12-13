@@ -1,2 +1,198 @@
-# 202612_stocktrading-rag
-인공지능특론세미나 ai 과제
+# 📉 stockrag: 뉴스·공시 RAG로 만드는 SK하이닉스 급등락 경고 도구
+
+> 인공지능 세미나 특론 기말과제 · LLM 코딩 에이전트(Claude Code)로 구현한 **일상·업무 자동화 도구**
+> 주제 분류: 예시 주제 중 **"웹 트렌드 및 뉴스 스크래핑 → 키워드별 동향 분석 → 알림"** 응용
+
+- 발표자료: [`docs/presentation.pptx`](docs/presentation.pptx) (PDF: [`docs/presentation.pdf`](docs/presentation.pdf), 8장)
+- 실행 결과 캡처: [`docs/screenshots/`](docs/screenshots)
+- 샘플 데이터: [`sample_data/`](sample_data) (API 키·인터넷 없이 바로 실행 가능)
+
+---
+
+## 1. 프로젝트 개요
+
+2026년 SK하이닉스는 248거래일 중 94일(38%)이 하루 ±5% 이상 움직일 만큼 변동이 컸습니다.
+급락 직전에는 실적 공시, 증권사 리포트, "급락 원인" 기사 같은 신호가 먼저 나오는 경우가 많지만,
+개인 투자자가 매일 장 마감 후 이 문서들을 찾아 읽기는 어렵습니다.
+
+**stockrag**는 이 과정을 자동화한 명령행(CLI) 도구입니다.
+
+1. 매 거래일 장 마감 후, **최근 3일 안에 공개된 뉴스·공시만** 골라
+2. **BM25 검색기**로 주가 판단에 필요한 근거 문서 3개를 찾고 (RAG의 Retrieval)
+3. **LLM 또는 금융 감성 사전**이 "긍정 / 중립 / 부정"을 판단해 (Generation)
+4. 부정이면 **"⚠ 급락 경고 → 5거래일 현금 전환"** 메시지를 콘솔·파일·Slack으로 보내고
+5. 1년치 실제 주가로 **백테스트**해 경고가 실제로 손실을 줄였는지 확인합니다.
+
+이 도구는 고급통계학습(딥러닝) 기말과제(Colab 노트북 3개, Drive·OpenDART API·GPU 필요)를
+**누구나 `pip install` 한 번으로 재현할 수 있는 독립 실행형 Python 패키지**로 다시 만든 것입니다.
+
+## 2. 주요 기능
+
+| 명령 | 기능 |
+|---|---|
+| `search` | 자연어 질문으로 근거 문서 검색 (BM25, 한국어 2-gram 토큰). `--until` 로 특정 날짜 이전 문서만 검색 |
+| `signals` | 거래일마다 "최근 3일 문서 검색 → 라벨 판단"을 돌려 신호 CSV 생성 |
+| `alert` | 특정 날짜 장 마감 후 경고 메시지 (근거 문서, 판단 이유, 실제 다음날 결과까지 표시) |
+| `alerts` | 기간별 경고 이력 표 |
+| `backtest` | 신호 전략 vs 매수 후 보유: 누적수익률, 최대낙폭(MDD), 폭락일 회피율, `--plot` 그래프 |
+| `collect` | (선택) Google 뉴스 RSS로 최신 기사 수집 → 자동으로 검색 대상에 합쳐짐 |
+
+라벨러(`--labeler`)는 세 가지입니다.
+
+- `rule` (기본): 금융 감성 사전 기반, 완전 오프라인
+- `ollama`: 로컬 LLM(Ollama, 기본 `qwen2.5:1.5b`)에 프롬프트로 판단 요청. 서버가 없으면 자동으로 `rule` 로 대체
+- `cached`: 딥러닝 과제에서 **Qwen2.5-1.5B-Instruct**로 실제 생성한 신호(`sample_data/llm_signals_qwen.csv`) 재사용
+
+## 3. 시스템 구조
+
+```
+ sample_data/news.csv ─┐  (선택) collect: Google 뉴스 RSS ─┐
+                       ▼                                   ▼
+               data.py  문서 → 500자 청크 코퍼스 ◄──────────┘
+                       │
+                       ▼
+  매 거래일 t ─► pipeline.py  날짜 필터 (t-3일 < 공개일 ≤ t, 미래 정보 차단)
+                       │
+                       ▼
+               retriever.py  BM25 Top-3 근거 검색
+                       │
+                       ▼
+               labeler.py  rule | ollama(LLM) | cached(Qwen)  →  긍정/중립/부정 + 이유
+                       │
+                       ▼
+               pipeline.py  포지션 규칙: 부정 → 5거래일 현금, 긍정 → 즉시 보유
+                 │                      │
+                 ▼                      ▼
+        notify.py 경고 전송        backtest: 수익률·MDD·폭락 회피율·그래프
+   (콘솔 / Markdown / Slack)
+```
+
+```
+202612_stocktrading-rag/
+├── stockrag/            # 소스 코드 (cli, data, retriever, labeler, pipeline, notify, collect)
+├── sample_data/         # 주가 248거래일, 뉴스 20건, Qwen 신호 44일 (샘플 입력)
+├── tests/               # pytest 7개 + 더미 RSS 피드
+├── tools/make_screenshots.py   # 실행 결과를 PNG로 캡처
+├── docs/presentation.pptx/.pdf # 발표자료 (tools/make_presentation.py로 생성)
+├── docs/screenshots/           # 실행 결과 화면
+├── .github/workflows/ci.yml    # GitHub Actions: 테스트 + 백테스트 자동 실행
+└── requirements.txt
+```
+
+## 4. 실행 환경 설정 및 구동 명령어
+
+Python 3.10 이상 (로컬 3.13에서 확인, GitHub Actions CI는 3.11). 인터넷·API 키·GPU 없이 동작합니다.
+
+```bash
+git clone https://github.com/itlects/202612_stocktrading-rag.git
+cd 202612_stocktrading-rag
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+# 1) 근거 문서 검색
+python -m stockrag search "1분기 영업이익은 얼마였고 시장 예상보다 높았어?"
+python -m stockrag search "급락 원인" --until 2026-07-20     # 그날까지 공개된 문서만
+
+# 2) 특정 날짜 장 마감 후 경고 (cached = 과제에서 Qwen LLM이 만든 판단)
+python -m stockrag alert 2026-07-15 2026-10-29 --labeler cached
+python -m stockrag alert 2026-07-15 --to-file outputs/alerts.md   # 파일로도 저장
+
+# 3) 기간별 경고 이력
+python -m stockrag alerts 2026-07-01 2026-08-31
+
+# 4) 백테스트 + 그래프(outputs/backtest.png)
+python -m stockrag backtest --plot
+
+# 5) 신호 CSV 생성
+python -m stockrag signals --labeler rule
+
+# 6) 테스트
+pip install -r requirements-dev.txt && pytest -q
+```
+
+선택 기능 (환경변수로만 설정, 코드에 키를 넣지 않음)
+
+```bash
+# 로컬 LLM 라벨러: https://ollama.com 설치 후
+ollama pull qwen2.5:1.5b
+python -m stockrag alert 2026-07-15 --labeler ollama        # OLLAMA_URL, OLLAMA_MODEL로 변경 가능
+
+# Slack 알림
+export SLACK_WEBHOOK_URL="https://hooks.slack.com/services/..."
+python -m stockrag alert 2026-07-15
+
+# 최신 뉴스 수집 후 검색 대상에 추가
+python -m stockrag collect --query "SK하이닉스 주가" --limit 30
+```
+
+## 5. 실행 결과
+
+**경고 메시지** (`alert --labeler cached`): 7월 15일 부정 경고 후 다음 날 −11.53% 폭락을 피함
+
+![alert](docs/screenshots/02_alert.png)
+
+**백테스트** (`backtest --plot`)
+
+![backtest](docs/screenshots/04_backtest.png)
+![backtest chart](docs/screenshots/backtest.png)
+
+| 전략 (2025-12-01 ~ 2026-12-04, 248거래일) | 누적수익률 | 최대낙폭 | −5% 이하 폭락일 회피 |
+|---|---|---|---|
+| 매수 후 보유 | +135.7% | −65.3% | 0 / 41 |
+| RAG + Qwen2.5-1.5B (`cached`) | **+192.3%** | **−53.0%** | 14 / 41 |
+| RAG + 감성 사전 (`rule`) | +260.0% | −55.8% | 8 / 41 |
+
+`cached` 결과는 딥러닝 기말보고서 수치(+192.3%, −53.0%)를 그대로 재현하며, 이는 `tests/test_stockrag.py` 에서 자동 검증합니다.
+단, 1종목·1년·거래비용 미반영이고 LLM 방향 정확도가 40% 안팎이라 **"경향" 수준의 결과이며 투자 권유가 아닙니다.**
+
+그 밖의 캡처: [검색](docs/screenshots/01_search.png) · [경고 이력](docs/screenshots/03_alerts.png) · [테스트](docs/screenshots/05_tests.png)
+
+## 6. 개발 과정: Claude Code 활용과 핵심 프롬프트
+
+개발은 Claude Code(클라우드 세션, Claude Opus 5.5)에게 자연어로 지시하고, 생성된 코드를 실행·검증하며 고치는 방식으로 진행했습니다.
+
+### 6-1. 핵심 프롬프트
+
+| 단계 | 프롬프트 (요약) |
+|---|---|
+| 과제 분석 | "다음 지시문을 인공지능 세미나 특론 과목에서 제시된 과제 지시문이야. 검토해봐: (과제 지시문 전문)" |
+| 주제 선정 | "딥러닝 기말과제(뉴스·공시 수집, BM25/e5 검색 RAG, LLM 신호, 급등락 경고 alert)를 재활용해서, Colab·Drive·API 키 없이 샘플 CSV로 바로 돌아가는 Python CLI로 만들어 줘" |
+| 저장소 지정 | "https://github.com/itlects/202612_stocktrading-rag 을 사용할게" |
+| 데이터 | "Drive에 있는 prices.csv, news.csv, rag_signals.csv를 sample_data로 옮기고, API 키나 개인 Drive 경로는 절대 커밋하지 마" |
+| 검증 | "cached 신호로 백테스트했을 때 보고서 수치(+192.3%, MDD −53.0%)가 그대로 나오는지 테스트로 확인해" |
+| 산출물 | "README(개요, 기능, 실행 명령, 프롬프트, 문제 해결)와 5~10장 발표자료를 만들고 실행 화면은 실제 CLI 출력으로 캡처해" |
+
+LLM 라벨러 프롬프트 (`stockrag/labeler.py`):
+
+```
+당신은 주식 애널리스트입니다. 아래는 SK하이닉스 관련 최근 3일 문서입니다.
+문서만 근거로, 다음 거래일 주가 방향을 '긍정', '중립', '부정' 중 하나로 판단하고
+한 문장 이유를 붙이세요. 형식: <라벨> 근거: <이유>
+```
+
+### 6-2. 문제 해결 과정 (디버깅 기록)
+
+| # | 문제 | 원인 | 해결 |
+|---|---|---|---|
+| 1 | 원래 노트북은 Colab에서만 실행됨 | `google.colab.drive.mount`, Drive 경로, OpenDART 키 파일 의존 | 경로를 `STOCKRAG_DATA_DIR` 환경변수 + `sample_data/` 기본값으로 바꾸고, 수집 결과를 CSV로 고정 |
+| 2 | 백테스트가 비현실적으로 좋게 나올 위험 | 검색 시 그날 이후에 나온 기사까지 쓰면 **미래 정보 누수** | `search(until=t, days=3)` 날짜 필터 추가, `test_no_lookahead_in_search` 로 검증 |
+| 3 | `rank_bm25` 설치 실패 가능성 | 오프라인 환경·의존성 최소화 필요 | BM25를 numpy로 직접 구현 (약 40줄), 단위 테스트로 순위 확인 |
+| 4 | 한국어 질문 검색이 잘 안 됨 | "영업이익은"처럼 조사가 붙으면 단어가 일치하지 않음 | 단어 + **음절 2-gram** 토큰을 함께 사용 |
+| 5 | 소형 LLM 출력 파싱 오류 | Qwen 1.5B가 라벨을 문장 중간에 쓰거나 "긍정…부정"을 섞어 씀 | 정규식으로 **첫 번째로 나온 라벨**만 사용, 없으면 "중립" |
+| 6 | LLM 판단 품질 문제 | 10-28 "영업이익 컨센서스 경신" 리포트를 부정으로, 02-02 "8% 급락" 기사를 긍정으로 판단 (방향 정확도 약 40%) | 오프라인 `rule` 감성 사전 라벨러를 추가해 비교 가능하게 함. 더 큰 모델·컨센서스 수치 제공은 향후 과제 |
+| 7 | 샘플에 없는 근거 청크 ID | `cached` 신호는 원본 공시·리포트 청크(R06_006 등)를 참조 | 경고 메시지에 "원본 공시·리포트 청크, 샘플 데이터에는 미포함"으로 표시해 오류 없이 출력 |
+| 8 | 실행 화면 캡처의 한글·기호 깨짐 | 기본 폰트에 한글이 없고, 나눔고딕코딩에 `→`, `⚠` 글리프가 이상하게 그려짐 | 나눔고딕코딩 + 문자별 DejaVu 폰트 대체(fallback) 렌더러 작성 (`tools/make_screenshots.py`) |
+| 9 | 개발 환경에서 `collect` 실패 | 샌드박스 네트워크가 news.google.com을 차단 (HTTP 403) | 예외를 잡아 안내 메시지 출력 후 샘플 데이터로 계속 동작. RSS 파서는 더미 피드(`tests/fixtures/sample_rss.xml`)로 테스트 |
+| 10 | 키 유출 위험 | 원래 노트북은 Drive의 `dart-openapi-key.txt` 를 읽음 | 키가 필요한 코드는 제외, Slack·Ollama 설정은 환경변수로만 받고 `.gitignore` 에 `*-key.txt`, `.env` 추가 |
+
+## 7. 한계와 다음 단계
+
+- 큰 변동일의 63%는 직전 3일에 근거 문서가 없었음 → `collect` 를 매일 스케줄(cron, GitHub Actions)로 돌려 문서량 확대
+- 1.5B LLM은 "기대치 대비 결과"를 읽지 못함 → 더 큰 모델, 컨센서스 수치를 주는 프롬프트, 다수결
+- 거래비용 미반영, 1종목·1년 표본
+
+## 8. 데이터 출처
+
+- 주가: FinanceDataReader로 받은 KRX 일별 시세 (000660, 2025-12-01 ~ 2026-12-04)
+- 뉴스: 빅카인즈·포털 기사 20건을 요약한 본문 (원문 아님)
+- LLM 신호: 딥러닝 기말과제에서 Qwen2.5-1.5B-Instruct로 생성한 결과
