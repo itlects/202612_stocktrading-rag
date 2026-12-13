@@ -93,6 +93,11 @@ def cmd_daily(a, eng: Engine):
         from .collect import collect
         from .data import DEFAULT_DATA_DIR
         d = Path(a.data_dir or DEFAULT_DATA_DIR)
+        d.mkdir(parents=True, exist_ok=True)
+        import shutil
+        for f in ("prices.csv", "news.csv", "llm_signals_qwen.csv"):   # 새 폴더면 샘플 데이터로 시작
+            if not (d / f).exists():
+                shutil.copy(DEFAULT_DATA_DIR / f, d / f)
         try:
             print(f"시세 {fetch_prices(d)}일 추가 (네이버 금융)")
         except Exception as e:
@@ -116,38 +121,41 @@ def cmd_daily(a, eng: Engine):
 def main(argv=None):
     p = argparse.ArgumentParser(prog="stockrag", description="뉴스·공시 RAG 기반 SK하이닉스 급등락 경고 CLI")
     p.add_argument("--data-dir", default=None, help="데이터 폴더 (기본: sample_data/)")
+    # 하위 명령 뒤에 써도 되도록 (예: daily --fetch --data-dir live_data). SUPPRESS라 앞에 쓴 값을 덮어쓰지 않는다
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--data-dir", default=argparse.SUPPRESS, help="데이터 폴더 (명령 앞이나 뒤 어디든 가능)")
     sub = p.add_subparsers(dest="cmd", required=True)
     lab = dict(choices=["rule", "ollama", "cached"], default="rule",
                help="rule=감성사전(오프라인), ollama=로컬 LLM, cached=과제에서 Qwen으로 만든 신호")
 
-    s = sub.add_parser("search", help="질문으로 근거 문서 검색 (BM25)")
+    s = sub.add_parser("search", parents=[common], help="질문으로 근거 문서 검색 (BM25)")
     s.add_argument("query"); s.add_argument("-k", type=int, default=3)
     s.add_argument("--until", help="이 날짜까지 공개된 문서만 검색 (YYYY-MM-DD)")
     s.set_defaults(fn=cmd_search)
 
-    s = sub.add_parser("signals", help="거래일별 RAG 신호 CSV 생성")
+    s = sub.add_parser("signals", parents=[common], help="거래일별 RAG 신호 CSV 생성")
     s.add_argument("--labeler", **lab); s.add_argument("--out", default="outputs")
     s.set_defaults(fn=cmd_signals)
 
-    s = sub.add_parser("alert", help="특정 날짜 장 마감 후 경고 메시지")
+    s = sub.add_parser("alert", parents=[common], help="특정 날짜 장 마감 후 경고 메시지")
     s.add_argument("date", nargs="+"); s.add_argument("--labeler", **lab)
     s.add_argument("--to-file", help="경고를 Markdown 파일에 덧붙여 저장")
     s.set_defaults(fn=cmd_alert)
 
-    s = sub.add_parser("alerts", help="기간별 경고 이력")
+    s = sub.add_parser("alerts", parents=[common], help="기간별 경고 이력")
     s.add_argument("start"); s.add_argument("end"); s.add_argument("--labeler", **lab)
     s.set_defaults(fn=cmd_alerts)
 
-    s = sub.add_parser("backtest", help="신호 전략 vs 매수 후 보유 백테스트")
+    s = sub.add_parser("backtest", parents=[common], help="신호 전략 vs 매수 후 보유 백테스트")
     s.add_argument("--labeler", nargs="+", default=["rule", "cached"], choices=["rule", "ollama", "cached"])
     s.add_argument("--plot", action="store_true"); s.add_argument("--out", default="outputs")
     s.set_defaults(fn=cmd_backtest)
 
-    s = sub.add_parser("collect", help="(선택) Google 뉴스 RSS로 최신 기사 수집")
+    s = sub.add_parser("collect", parents=[common], help="(선택) Google 뉴스 RSS로 최신 기사 수집")
     s.add_argument("--query", default="SK하이닉스 주가"); s.add_argument("--limit", type=int, default=30)
     s.set_defaults(fn=cmd_collect)
 
-    s = sub.add_parser("daily", help="장 마감 후 이상 탐지 기록 (선택: 실시간 시세·노션 저장)")
+    s = sub.add_parser("daily", parents=[common], help="장 마감 후 이상 탐지 기록 (선택: 실시간 시세·노션 저장)")
     s.add_argument("date", nargs="?", help="기준 거래일 (기본: 데이터의 마지막 거래일)")
     s.add_argument("--days", type=int, default=1, help="기준일까지 최근 N거래일을 기록 (기본 1)")
     s.add_argument("--labeler", **lab)
@@ -158,7 +166,8 @@ def main(argv=None):
     s.set_defaults(fn=cmd_daily)
 
     a = p.parse_args(argv)
-    eng = None if a.cmd == "collect" else Engine.load(a.data_dir)
+    lazy = a.cmd == "collect" or (a.cmd == "daily" and a.fetch)   # daily --fetch는 데이터를 받은 뒤 로드
+    eng = None if lazy else Engine.load(a.data_dir)
     return a.fn(a, eng) or 0
 
 

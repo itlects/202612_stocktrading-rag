@@ -79,3 +79,13 @@ def test_daily_record_and_notion_payload():
     s = Fake()
     assert push(rec, token="t", database_id="db", session=s) == "https://notion.so/x"
     assert s.calls[1][2]["parent"] == {"database_id": "db"}
+
+
+def test_data_dir_accepted_after_subcommand(tmp_path, capsys):
+    from stockrag.cli import main
+    import shutil
+    from stockrag.data import DEFAULT_DATA_DIR
+    for f in ("prices.csv", "news.csv", "llm_signals_qwen.csv"):
+        shutil.copy(DEFAULT_DATA_DIR / f, tmp_path / f)
+    assert main(["alerts", "2026-07-01", "2026-07-31", "--data-dir", str(tmp_path)]) == 0
+    assert main(["--data-dir", str(tmp_path), "alerts", "2026-07-01", "2026-07-31"]) == 0
