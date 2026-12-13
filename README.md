@@ -184,6 +184,7 @@ LLM 라벨러 프롬프트 (`stockrag/labeler.py`):
 | 8 | 실행 화면 캡처의 한글·기호 깨짐 | 기본 폰트에 한글이 없고, 나눔고딕코딩에 `→`, `⚠` 글리프가 이상하게 그려짐 | 나눔고딕코딩 + 문자별 DejaVu 폰트 대체(fallback) 렌더러 작성 (`tools/make_screenshots.py`) |
 | 9 | 개발 환경에서 `collect` 실패 | 샌드박스 네트워크가 news.google.com을 차단 (HTTP 403) | 예외를 잡아 안내 메시지 출력 후 샘플 데이터로 계속 동작. RSS 파서는 더미 피드(`tests/fixtures/sample_rss.xml`)로 테스트 |
 | 10 | 키 유출 위험 | 원래 노트북은 Drive의 `dart-openapi-key.txt` 를 읽음 | 키가 필요한 코드는 제외, Slack·Ollama 설정은 환경변수로만 받고 `.gitignore` 에 `*-key.txt`, `.env` 추가 |
+| 11 | GitHub Actions CI 첫 실행 실패 | runner에서 `pytest` 실행 시 `ModuleNotFoundError: stockrag` (프로젝트 루트가 import 경로에 없음) | `pytest.ini` 에 `pythonpath = .` 추가 후 CI 통과 확인 |
 
 ## 7. 한계와 다음 단계
 
