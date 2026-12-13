@@ -87,6 +87,32 @@ def cmd_collect(a, eng):
     print(df[["date", "press", "title"]].head(10).to_string(index=False))
 
 
+def cmd_daily(a, eng: Engine):
+    from .daily import daily_record, fetch_prices, last_trading_days
+    if a.fetch:
+        from .collect import collect
+        from .data import DEFAULT_DATA_DIR
+        d = Path(a.data_dir or DEFAULT_DATA_DIR)
+        try:
+            print(f"시세 {fetch_prices(d)}일 추가 (네이버 금융)")
+        except Exception as e:
+            print(f"시세 받기 실패({type(e).__name__}: {e}) → 기존 prices.csv 사용")
+        try:
+            print(f"뉴스 {len(collect(a.query, d / 'collected_news.csv', 30))}건 수집 (Google 뉴스 RSS)")
+        except Exception as e:
+            print(f"뉴스 수집 실패({type(e).__name__}: {e}) → 기존 문서만 사용")
+        eng = Engine.load(a.data_dir)
+    sig = eng.signals(a.labeler)
+    for t in last_trading_days(eng, a.date, a.days):
+        rec = daily_record(eng, t, sig)
+        rec["source"] = f"stockrag daily ({a.labeler}{', 실시간 시세' if a.fetch else ', 샘플 데이터'})"
+        send(rec["alert_text"], a.to_file)
+        print(f"   이상 여부: {rec['anomaly']} | 거래량 배수 {rec['vol_ratio']:.2f} | 권고: {rec['recommendation']}")
+        if a.to_notion:
+            from .notion import push
+            print(f"   노션 기록 → {push(rec)}")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="stockrag", description="뉴스·공시 RAG 기반 SK하이닉스 급등락 경고 CLI")
     p.add_argument("--data-dir", default=None, help="데이터 폴더 (기본: sample_data/)")
@@ -120,6 +146,16 @@ def main(argv=None):
     s = sub.add_parser("collect", help="(선택) Google 뉴스 RSS로 최신 기사 수집")
     s.add_argument("--query", default="SK하이닉스 주가"); s.add_argument("--limit", type=int, default=30)
     s.set_defaults(fn=cmd_collect)
+
+    s = sub.add_parser("daily", help="장 마감 후 이상 탐지 기록 (선택: 실시간 시세·노션 저장)")
+    s.add_argument("date", nargs="?", help="기준 거래일 (기본: 데이터의 마지막 거래일)")
+    s.add_argument("--days", type=int, default=1, help="기준일까지 최근 N거래일을 기록 (기본 1)")
+    s.add_argument("--labeler", **lab)
+    s.add_argument("--fetch", action="store_true", help="네이버 금융 시세 + Google 뉴스 RSS로 최신 데이터 받기")
+    s.add_argument("--query", default="SK하이닉스 주가")
+    s.add_argument("--to-notion", action="store_true", help="NOTION_TOKEN·NOTION_DATABASE_ID로 날짜별 페이지 저장")
+    s.add_argument("--to-file", help="Markdown 파일에도 덧붙여 저장")
+    s.set_defaults(fn=cmd_daily)
 
     a = p.parse_args(argv)
     eng = None if a.cmd == "collect" else Engine.load(a.data_dir)

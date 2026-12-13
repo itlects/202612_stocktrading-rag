@@ -36,6 +36,7 @@
 | `alerts` | 기간별 경고 이력 표 |
 | `backtest` | 신호 전략 vs 매수 후 보유: 누적수익률, 최대낙폭(MDD), 폭락일 회피율, `--plot` 그래프 |
 | `collect` | (선택) Google 뉴스 RSS로 최신 기사 수집 → 자동으로 검색 대상에 합쳐짐 |
+| `daily` | 장 마감 후 이상 탐지(급등·급락·거래량 급증 + RAG 신호) 기록, `--fetch` 최신 시세, `--to-notion` 노션 날짜별 페이지 저장 |
 
 라벨러(`--labeler`)는 세 가지입니다.
 
@@ -109,6 +110,22 @@ python -m stockrag signals --labeler rule
 # 6) 테스트
 pip install -r requirements-dev.txt && pytest -q
 ```
+
+### 일일 이상 탐지 → 노션 날짜별 페이지 저장
+
+```bash
+# 샘플 데이터의 마지막 거래일 분석 (오프라인)
+python -m stockrag daily
+# 최신 시세(네이버 금융)·뉴스(Google 뉴스 RSS)를 받아 최근 2거래일 분석 후 노션에 저장
+export NOTION_TOKEN="..."          # 노션 내부 통합 시크릿 (커밋 금지)
+export NOTION_DATABASE_ID="..."    # '일일 주가 이상 탐지' 데이터베이스 ID
+python -m stockrag --data-dir live_data daily --fetch --days 2 --to-notion
+```
+
+거래일마다 노션 데이터베이스에 페이지 1개(종가, 등락률, 거래량 배수, 이상 여부, RAG 신호, 권고, 근거 문서)를 만들고,
+같은 날짜가 이미 있으면 갱신합니다(다음날 결과 채우기). `.github/workflows/daily.yml` 이 평일 16:30(KST)에 자동 실행하며,
+저장소 Secrets에 `NOTION_TOKEN`, `NOTION_DATABASE_ID` 를 넣으면 노션 저장까지 합니다.
+공개 기록: [노션 stocktrading-rag](https://app.notion.com/p/stocktrading-rag-435b2e6bf807804f979af2b56916cdf6)
 
 선택 기능 (환경변수로만 설정, 코드에 키를 넣지 않음)
 

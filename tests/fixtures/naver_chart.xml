@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="EUC-KR" ?>
+<protocol>
+<chartdata symbol="000660" name="SK하이닉스" count="2" timeframe="day" precision="0" origintime="19900103">
+<item data="20261204|1387000|1431000|1245000|1268000|5699709" />
+<item data="20261207|1270000|1300000|1250000|1290000|3000000" />
+</chartdata>
+</protocol>

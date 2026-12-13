@@ -5,3 +5,4 @@ outputs/
 sample_data/collected_news.csv
 .env
 *-key.txt
+live_data/

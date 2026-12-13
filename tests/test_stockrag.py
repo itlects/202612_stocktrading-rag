@@ -48,3 +48,34 @@ def test_parse_rss_fixture():
     df = parse_rss((FIX / "sample_rss.xml").read_text(encoding="utf-8"))
     assert len(df) == 2 and df.loc[0, "press"] == "더미뉴스"
     assert not df.loc[0, "title"].endswith("더미뉴스")
+
+
+def test_parse_naver_chart_fixture():
+    from stockrag.daily import parse_naver_chart
+    df = parse_naver_chart((FIX / "naver_chart.xml").read_text(encoding="utf-8"))
+    assert list(df["Close"]) == [1268000, 1290000]
+    assert df["Date"].iloc[1] == pd.Timestamp("2026-12-07")
+
+
+def test_daily_record_and_notion_payload():
+    from stockrag.daily import daily_record
+    from stockrag.notion import push, to_properties
+    eng = Engine.load()
+    rec = daily_record(eng, "2026-07-15", eng.signals("cached"))
+    assert rec["signal"] == "부정" and rec["recommendation"] == "현금 전환"
+    assert rec["next_return_pct"] == -11.53
+    props = to_properties(rec)
+    assert props["이상 여부"]["select"]["name"] in ("정상", "급등", "급락", "거래량 급증")
+
+    class Fake:                                   # 네트워크 없이 노션 API 호출 형태만 검증
+        def __init__(self): self.calls = []
+        def _r(self, data):
+            r = type("R", (), {})(); r.raise_for_status = lambda: None; r.json = lambda: data; return r
+        def post(self, url, **kw):
+            self.calls.append(("post", url, kw["json"]))
+            return self._r({"results": []} if url.endswith("/query") else {"url": "https://notion.so/x"})
+        def patch(self, url, **kw):
+            self.calls.append(("patch", url, kw["json"])); return self._r({"url": "u"})
+    s = Fake()
+    assert push(rec, token="t", database_id="db", session=s) == "https://notion.so/x"
+    assert s.calls[1][2]["parent"] == {"database_id": "db"}
