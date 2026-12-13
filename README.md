@@ -73,7 +73,7 @@
 ├── sample_data/         # 주가 248거래일, 뉴스 20건, Qwen 신호 44일 (샘플 입력)
 ├── tests/               # pytest 7개 + 더미 RSS 피드
 ├── tools/make_screenshots.py   # 실행 결과를 PNG로 캡처
-├── docs/presentation.pptx/.pdf # 발표자료 (tools/make_presentation.py로 생성)
+├── docs/presentation.pptx/.pdf # 발표자료
 ├── docs/screenshots/           # 실행 결과 화면
 ├── .github/workflows/ci.yml    # GitHub Actions: 테스트 + 백테스트 자동 실행
 └── requirements.txt
