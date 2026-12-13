@@ -1,0 +1,4 @@
+pandas>=2.0
+numpy>=1.24
+matplotlib>=3.7
+requests>=2.31   # 선택: collect(뉴스 수집), ollama 라벨러, Slack 알림에만 사용

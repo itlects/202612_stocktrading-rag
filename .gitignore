@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+outputs/
+sample_data/collected_news.csv
+.env
+*-key.txt
