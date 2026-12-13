@@ -89,3 +89,17 @@ def test_data_dir_accepted_after_subcommand(tmp_path, capsys):
         shutil.copy(DEFAULT_DATA_DIR / f, tmp_path / f)
     assert main(["alerts", "2026-07-01", "2026-07-31", "--data-dir", str(tmp_path)]) == 0
     assert main(["--data-dir", str(tmp_path), "alerts", "2026-07-01", "2026-07-31"]) == 0
+
+
+def test_daily_fetch_into_new_folder(tmp_path, monkeypatch):
+    """새 폴더에 daily --fetch: 네트워크가 실패해도 샘플로 시작해 끝까지 실행된다."""
+    import stockrag.daily as d, stockrag.collect as c
+    from stockrag.cli import main
+
+    def boom(*a, **k):
+        raise ConnectionError("offline")
+    monkeypatch.setattr(d, "fetch_prices", boom)
+    monkeypatch.setattr(c, "collect", boom)
+    out = tmp_path / "live_data"
+    assert main(["daily", "--fetch", "--data-dir", str(out)]) == 0
+    assert (out / "prices.csv").exists()
